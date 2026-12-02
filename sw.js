@@ -105,17 +105,26 @@ async function localChunk(session,chunk) {
 }
 
 function report(session,details) {
-  session.progress={...details,at:Date.now()};
+  const progress = {...details, at: Date.now()};
+  session.progress = progress;
   if(details.state==='downloading' && session.lastReport && Date.now()-session.lastReport<200)return;
   session.lastReport=Date.now();
   if(!self.clients?.get)return;
-  for(const id of session.observers || [])self.clients.get(id).then(client=>client?.postMessage({type:'TYC_PROGRESS',session:session.cap,...session.progress})).catch(()=>{});
+  for(const id of session.observers || [])self.clients.get(id).then(client=>client?.postMessage({type:'TYC_PROGRESS',session:session.cap,...progress})).catch(()=>{});
 }
 function chunkProgress(session,file,index,loaded,cached=false){
   session.fileProgress ||= new Map();
-  let parts=session.fileProgress.get(file.path);if(!parts){parts=new Map();session.fileProgress.set(file.path,parts);}
-  parts.set(index,Math.max(parts.get(index)||0,loaded));
-  report(session,{path:file.path,loaded:Math.min(file.size,[...parts.values()].reduce((sum,value)=>sum+value,0)),total:file.size,state:'downloading',cached});
+  let progress = session.fileProgress.get(file.path);
+  if (!progress) {
+    progress = {parts: new Map(), loaded: 0};
+    session.fileProgress.set(file.path, progress);
+  }
+  const previous = progress.parts.get(index) || 0;
+  if (loaded > previous) {
+    progress.parts.set(index, loaded);
+    progress.loaded += loaded - previous;
+  }
+  report(session, {path: file.path, loaded: Math.min(file.size, progress.loaded), total: file.size, state: 'downloading', cached});
 }
 async function savePublicSession(session){
   if(!session.cap || session.revoked || session.savedPublic || typeof caches==='undefined')return;
